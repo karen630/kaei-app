@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KAEI App — Login</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="loading-overlay" id="overlay">
+    <div class="spinner"></div>
+</div>
+
+<div class="app-container">
+
+    <h1 class="brand-h1">KAEI App</h1>
+    <p class="brand-sub">Controla tu tiempo de entretenimiento</p>
+
+    <h2 class="title-section">Iniciar Sesión</h2>
+
+    <div class="field">
+        <label>Correo electrónico</label>
+        <div class="input-box">
+            <span>✉️</span>
+            <input type="email" id="correo" placeholder="tucorreo@ejemplo.com" autocomplete="email">
+        </div>
+    </div>
+
+    <div class="field">
+        <label>Contraseña</label>
+        <div class="input-box">
+            <span>🔒</span>
+            <input type="password" id="contrasena" placeholder="••••••••" autocomplete="current-password">
+        </div>
+    </div>
+
+    <div class="msg-box" id="msgBox"></div>
+
+    <button class="btn-main" id="btnLogin" onclick="iniciarSesion()">
+        Iniciar Sesión
+    </button>
+
+    <p style="margin-top: 22px; font-size: 13px; color: var(--muted); font-weight: 600;">
+        ¿No tienes cuenta?
+        <a href="register.html" style="color: var(--pink); text-decoration: none; font-weight: 900;">Regístrate</a>
+    </p>
+
+</div>
+
+<script>
+// Si ya hay sesión, ir al home
+const u = sessionStorage.getItem('kaei_usuario');
+if (u) location.href = 'home.html';
+
+function mostrarMsg(texto, tipo) {
+    const box = document.getElementById('msgBox');
+    box.textContent = texto;
+    box.className = 'msg-box ' + tipo + ' show';
+}
+
+async function iniciarSesion() {
+    const correo     = document.getElementById('correo').value.trim();
+    const contrasena = document.getElementById('contrasena').value;
+
+    if (!correo || !contrasena) {
+        mostrarMsg('Por favor completa todos los campos.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnLogin');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>';
+    document.getElementById('overlay').classList.add('show');
+
+    try {
+        const res = await fetch('login.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ correo, contrasena })
+        });
+        const data = await res.json();
+
+        if (data.ok) {
+            sessionStorage.setItem('kaei_app_usuario', JSON.stringify(data.usuario));
+            mostrarMsg('✅ ¡Bienvenido, ' + data.usuario.nombre + '!', 'success');
+            setTimeout(() => location.href = 'home.html', 800);
+        } else {
+            mostrarMsg('❌ ' + data.msg, 'error');
+            btn.disabled = false;
+            btn.textContent = 'Iniciar Sesión';
+        }
+    } catch (e) {
+        mostrarMsg('❌ Error de conexión. Verifica tu servidor.', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Iniciar Sesión';
+    } finally {
+        document.getElementById('overlay').classList.remove('show');
+    }
+}
+
+// Enter para login
+document.addEventListener('keydown', e => {
+    if (e.key === 'Enter') iniciarSesion();
+});
+</script>
+
+</body>
+</html>

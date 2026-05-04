@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KAEI App — Panel</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        /* --- EL RECUADRO LILA COOL (DIVISIÓN) --- */
+        .welcome-card {
+            background: linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%);
+            padding: 25px;
+            border-radius: 30px;
+            border: 1px solid rgba(168, 85, 247, 0.2);
+            box-shadow: 0 10px 25px rgba(168, 85, 247, 0.1);
+            margin-bottom: 25px;
+            text-align: left;
+            position: relative;
+            overflow: hidden;
+        }
+        .welcome-title { font-size: 22px; font-weight: 900; color: #581c87; margin-bottom: 4px; }
+        .welcome-sub { font-size: 15px; color: #7e22ce; font-weight: 700; opacity: 0.9; }
+        
+        .parental-alert { 
+            background: rgba(255, 255, 255, 0.5); 
+            padding: 12px; 
+            border-radius: 15px; 
+            font-size: 12px; 
+            margin-top: 15px; 
+            color: #92400e; 
+            border: 1px solid #fde68a;
+            display: none; 
+            font-weight: 600;
+        }
+
+        .btn-restaurar { 
+            display: none; 
+            margin-top: 20px; 
+            background: #e0f2fe; 
+            color: #0369a1; 
+            border: 2px solid #bae6fd; 
+            padding: 16px; 
+            border-radius: 18px; 
+            font-weight: 800; 
+            width: 100%; 
+            cursor: pointer; 
+            font-family: 'Nunito', sans-serif;
+            transition: 0.3s;
+        }
+        .btn-restaurar:hover { background: #bae6fd; }
+
+        .apps-grid { display: flex; flex-direction: column; gap: 12px; }
+        .app-card { background: var(--card); border: 1px solid var(--border); padding: 15px; border-radius: 20px; display: flex; align-items: center; gap: 15px; cursor: pointer; transition: 0.2s; }
+        .app-card:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+        .app-icon { width: 50px; height: 50px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+        .app-name { font-weight: 800; font-size: 16px; color: var(--dark); }
+        
+        #appSimulador { display:none; position:fixed; inset:0; background:#0f172a; z-index:999; color:white; flex-direction:column; align-items:center; justify-content:center; }
+        .sim-timer { font-family: 'Space Mono', monospace; font-size: 55px; color: #10b981; margin: 20px 0; }
+    </style>
+</head>
+<body>
+
+<audio id="audioAlarma" preload="auto" loop>
+    <source src="https://assets.mixkit.co/active_storage/sfx/951/951-preview.mp3" type="audio/mpeg">
+</audio>
+
+<div class="app-container">
+    <div class="dash-header" style="margin-bottom: 10px;">
+        <div class="dash-brand">KAEI App</div>
+        <button onclick="cerrarSesion()" style="background:none; border:none; font-size:22px; cursor:pointer;">🚪</button>
+    </div>
+
+    <div class="welcome-card">
+        <div class="welcome-title" id="txtSaludo">Bienvenido.</div>
+        <div class="welcome-sub">¿Listo para cuidarte? vamos.</div>
+        <div id="parentalWarning" class="parental-alert">
+            ⚠️ <strong>Control Parental:</strong> Al ser menor de 13 años, recuerda que tus padres deben supervisar tu tiempo.
+        </div>
+    </div>
+
+    <div class="apps-grid" id="gridApps"></div>
+
+    <button id="btnRestaurar" class="btn-restaurar" onclick="restaurarTodo()">🔄 Restaurar páginas bloqueadas (Prueba)</button>
+</div>
+
+<div id="appSimulador">
+    <div class="sim-title">📱 <span id="simAppName"></span> en uso</div>
+    <div class="sim-timer" id="simTimerDisplay">00:00</div>
+    <button onclick="cerrarSimulador()" class="btn-main" style="width:180px; background: #334155;">Pausar y Salir</button>
+</div>
+
+<script>
+    const usuario = JSON.parse(sessionStorage.getItem('kaei_app_usuario') || '{}');
+    if (!usuario.id) window.location.href = 'index.html';
+
+    const STORAGE_KEY = `kaei_vFinal_${usuario.id}`;
+    const alarma = document.getElementById('audioAlarma');
+    
+    const LINKS_MOBILES = {
+        'YouTube': 'intent://www.youtube.com/#Intent;scheme=http;package=com.google.android.youtube;end',
+        'TikTok': 'snssdk1233://',
+        'Netflix': 'nflx://',
+        'Instagram': 'intent://instagram.com/#Intent;scheme=http;package=com.instagram.android;end',
+        'Twitter': 'twitter://',
+        'Prime Video': 'amazonvideo://',
+        'Juegos': 'roblox://'
+    };
+
+    const LINKS_WEB = {
+        'YouTube': 'https://www.youtube.com',
+        'TikTok': 'https://www.tiktok.com',
+        'Netflix': 'https://www.netflix.com',
+        'Instagram': 'https://www.instagram.com',
+        'Twitter': 'https://www.twitter.com',
+        'Prime Video': 'https://www.primevideo.com',
+        'Juegos': 'https://www.roblox.com'
+    };
+    
+    document.getElementById('txtSaludo').textContent = `Bienvenido ${usuario.nombre}.`;
+    if (parseInt(usuario.edad) < 13) {
+        document.getElementById('parentalWarning').style.display = 'block';
+    }
+
+    if (usuario.correo === 'karencia@11.gmail.com') {
+        document.getElementById('btnRestaurar').style.display = 'block';
+    }
+
+    const apps = [
+        { name: 'YouTube', icon: '📺', color: '#fee2e2' },
+        { name: 'TikTok', icon: '🎵', color: '#e0e7ff' },
+        { name: 'Netflix', icon: '🎬', color: '#fecaca' },
+        { name: 'Instagram', icon: '📸', color: '#fdf2f8' },
+        { name: 'Twitter', icon: '🐦', color: '#f8fafc' },
+        { name: 'Prime Video', icon: '🍿', color: '#e0f2fe' },
+        { name: 'Juegos', icon: '🎮', color: '#fef3c7' }
+    ];
+
+    function actualizarTarjetas() {
+        const container = document.getElementById('gridApps');
+        container.innerHTML = '';
+        let datos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        const hoy = new Date().toLocaleDateString();
+
+        apps.forEach(app => {
+            if (datos[app.name] && datos[app.name].agotado) {
+                if (datos[app.name].fechaBloqueo !== hoy) {
+                    delete datos[app.name];
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(datos));
+                }
+            }
+
+            const estado = datos[app.name] || null;
+            const isAgotado = estado && estado.agotado;
+
+            const card = document.createElement('div');
+            card.className = 'app-card';
+            if (isAgotado) card.style.opacity = '0.5';
+
+            card.innerHTML = `
+                <div class="app-icon" style="background: ${app.color}">${app.icon}</div>
+                <div class="app-info">
+                    <div class="app-name">${app.name}</div>
+                    <div style="font-size:12px; color:${isAgotado?'#ef4444':'#10b981'}; font-weight:700;">
+                        ${isAgotado ? '🔒 Bloqueado hasta mañana' : (estado ? '▶️ Tiempo disponible' : '➔ Toca para desbloquear')}
+                    </div>
+                </div>
+            `;
+            card.onclick = () => manejarApp(app.name);
+            container.appendChild(card);
+        });
+    }
+
+    let simInterval, tiempoFinalTmp, appActual;
+
+    function manejarApp(name) {
+        // --- TRUCO DEL SONIDO ---
+        // Le damos play y pause rápido para que el navegador "de permiso" 
+        // pero sin que suene nada ahora.
+        alarma.play().then(() => {
+            alarma.pause();
+            alarma.currentTime = 0;
+        }).catch(e => console.log("Audio listo para el final."));
+
+        let datos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        
+        if (datos[name]) {
+            if (datos[name].agotado) return alert("Esta app se desbloqueará automáticamente mañana.");
+            
+            alert(`✨ ¡FELICIDADES ${usuario.nombre.toUpperCase()}! ✨\n\nTienes tiempo disponible. ¡Abriendo ${name}! 🚀`);
+            
+            const esMovil = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+            
+            if (esMovil) {
+                window.location.href = LINKS_MOBILES[name];
+            } else {
+                window.open(LINKS_WEB[name], '_blank');
+            }
+
+            abrirSimulador(name, datos[name].tiempoRestante);
+        } else {
+            sessionStorage.setItem('kaei_app_target_app', name);
+            window.location.href = `quiz.html?app=${name}&edad=${usuario.edad}`;
+        }
+    }
+
+    function abrirSimulador(name, ms) {
+        appActual = name;
+        document.getElementById('appSimulador').style.display = 'flex';
+        document.getElementById('appSimulador').style.background = '#0f172a';
+        document.getElementById('simAppName').textContent = name;
+        tiempoFinalTmp = Date.now() + ms;
+
+        simInterval = setInterval(() => {
+            let diff = tiempoFinalTmp - Date.now();
+            if (diff <= 0) {
+                clearInterval(simInterval);
+                finalizarApp(name);
+            } else {
+                let m = Math.floor(diff / 60000).toString().padStart(2, '0');
+                let s = Math.floor((diff % 60000) / 1000).toString().padStart(2, '0');
+                document.getElementById('simTimerDisplay').textContent = `${m}:${s}`;
+                document.getElementById('simTimerDisplay').style.color = '#10b981';
+            }
+        }, 1000);
+    }
+
+    function cerrarSimulador() {
+        clearInterval(simInterval);
+        alarma.pause();
+        alarma.currentTime = 0;
+        let restante = tiempoFinalTmp - Date.now();
+        let datos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (datos[appActual]) {
+            datos[appActual].tiempoRestante = restante > 0 ? restante : 0;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(datos));
+        }
+        document.getElementById('appSimulador').style.display = 'none';
+        actualizarTarjetas();
+        appActual = null;
+    }
+
+    window.onbeforeunload = function() {
+        if (appActual) { cerrarSimulador(); }
+    };
+
+    function finalizarApp(name) {
+        let datos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        datos[name] = { 
+            tiempoRestante: 0, 
+            agotado: true, 
+            fechaBloqueo: new Date().toLocaleDateString() 
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(datos));
+        
+        // 1. REPRODUCIR LA ALARMA EN BUCLE (loop ya está en el HTML)
+        alarma.currentTime = 0;
+        alarma.volume = 1.0;
+        alarma.play();
+
+        document.getElementById('appSimulador').style.background = '#7f1d1d';
+        document.getElementById('simTimerDisplay').textContent = "00:00";
+        document.getElementById('simTimerDisplay').style.color = '#f87171';
+
+        // 2. LA ALARMA PERSISTENTE:
+        // El alert detiene el código, pero NO el sonido que ya está sonando.
+        // Solo se detendrá cuando el usuario presione el botón.
+        setTimeout(() => {
+            alert(`🚨 ¡TIEMPO AGOTADO EN ${name.toUpperCase()}! 🚨\n\nTu tiempo se acabó. Acepta este mensaje `);
+            
+            // 3. APAGAR EL SONIDO AL CERRAR EL ALERT
+            alarma.pause();
+            alarma.currentTime = 0;
+            document.getElementById('appSimulador').style.display = 'none';
+            actualizarTarjetas();
+            appActual = null;
+        }, 300);
+    }
+
+    function restaurarTodo() {
+        localStorage.removeItem(STORAGE_KEY);
+        actualizarTarjetas();
+        alert("✅ Modo prueba: Apps restauradas.");
+    }
+
+    function cerrarSesion() { sessionStorage.clear(); window.location.href = 'index.html'; }
+    actualizarTarjetas();
+</script>
+</body>
+</html>

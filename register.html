@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KAEI App — Registro</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="loading-overlay" id="overlay">
+    <div class="spinner"></div>
+</div>
+
+<div class="app-container">
+
+    <h1 class="brand-h1">KAEI App</h1>
+    <p class="brand-sub">Crea tu cuenta gratuita</p>
+
+    <h2 class="title-section">Regístrate ✨</h2>
+
+    <div class="field">
+        <label>Tu nombre</label>
+        <div class="input-box">
+            <span>👤</span>
+            <input type="text" id="nombre" placeholder="¿Cómo te llamas?" autocomplete="name">
+        </div>
+    </div>
+
+    <div class="field">
+        <label>Correo electrónico</label>
+        <div class="input-box">
+            <span>✉️</span>
+            <input type="email" id="correo" placeholder="tucorreo@ejemplo.com" autocomplete="email">
+        </div>
+    </div>
+
+    <div class="field">
+        <label>Contraseña (mín. 6 caracteres)</label>
+        <div class="input-box">
+            <span>🔒</span>
+            <input type="password" id="contrasena" placeholder="Crea una contraseña" autocomplete="new-password">
+        </div>
+    </div>
+
+    <div class="field">
+        <label>Tu edad</label>
+        <div class="input-box">
+            <span>📅</span>
+            <input type="number" id="edad" placeholder="Ej: 15" min="5" max="99">
+        </div>
+    </div>
+
+    <div class="msg-box" id="msgBox"></div>
+
+    <button class="btn-main" id="btnReg" onclick="registrarse()">
+        Comenzar Aventura ✨
+    </button>
+
+    <p style="margin-top: 20px; font-size: 13px; color: var(--muted); font-weight: 600;">
+        ¿Ya tienes cuenta?
+        <a href="index.html" style="color: var(--pink); text-decoration: none; font-weight: 900;">Inicia Sesión</a>
+    </p>
+
+    <p style="margin-top: 14px; font-size: 11px; color: var(--muted); opacity:.8;">
+        🛡️ Tus datos se guardan de forma segura
+    </p>
+
+</div>
+
+<script>
+function mostrarMsg(texto, tipo) {
+    const box = document.getElementById('msgBox');
+    box.textContent = texto;
+    box.className = 'msg-box ' + tipo + ' show';
+}
+
+async function registrarse() {
+    const nombre     = document.getElementById('nombre').value.trim();
+    const correo     = document.getElementById('correo').value.trim();
+    const contrasena = document.getElementById('contrasena').value;
+    const edad       = parseInt(document.getElementById('edad').value);
+
+    if (!nombre || !correo || !contrasena || !edad) {
+        mostrarMsg('Por favor completa todos los campos.', 'error');
+        return;
+    }
+    if (contrasena.length < 6) {
+        mostrarMsg('La contraseña debe tener mínimo 6 caracteres.', 'error');
+        return;
+    }
+    if (edad < 5 || edad > 99) {
+        mostrarMsg('Ingresa una edad válida.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnReg');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>';
+    document.getElementById('overlay').classList.add('show');
+
+    try {
+        const res = await fetch('register.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre, correo, contrasena, edad })
+        });
+        const data = await res.json();
+
+        if (data.ok) {
+            sessionStorage.setItem('kaei_app_usuario', JSON.stringify(data.usuario));
+            mostrarMsg('✅ ¡Cuenta creada! Redirigiendo...', 'success');
+            setTimeout(() => location.href = 'home.html', 900);
+        } else {
+            mostrarMsg('❌ ' + data.msg, 'error');
+            btn.disabled = false;
+            btn.textContent = 'Comenzar Aventura ✨';
+        }
+    } catch (e) {
+        mostrarMsg('❌ Error de conexión. Verifica tu servidor.', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Comenzar Aventura ✨';
+    } finally {
+        document.getElementById('overlay').classList.remove('show');
+    }
+}
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Enter') registrarse();
+});
+</script>
+
+</body>
+</html>

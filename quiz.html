@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KAEI App — Desafío</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .pregunta-box { background: white; padding: 20px; border-radius: 15px; box-shadow: var(--shadow); margin-top: 20px; border: 1px solid var(--border); }
+        .timer-box { font-family: 'Space Mono', monospace; font-size: 24px; font-weight: bold; color: var(--pink); text-align: center; margin-bottom: 15px; }
+        .timer-box.peligro { color: var(--danger); animation: latido 1s infinite; }
+        @keyframes latido { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+        .opciones-grid { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+        .btn-opcion { background: var(--bg); border: 2px solid var(--border); padding: 15px; border-radius: 12px; text-align: left; font-size: 15px; font-family: 'Nunito', sans-serif; font-weight: 600; color: var(--dark); cursor: pointer; transition: 0.2s; }
+        .btn-opcion:hover { background: var(--purple); color: white; border-color: var(--purple); }
+        .progreso-txt { text-align: center; color: var(--muted); font-size: 14px; margin-top: 15px; font-weight: 700; }
+    </style>
+</head>
+<body>
+
+<div class="loading-overlay" id="overlay"><div class="spinner"></div></div>
+
+<div class="app-container">
+    <h1 class="brand-h1" id="tituloApp">Desafío</h1>
+    <p class="brand-sub">Responde antes de que acabe el tiempo</p>
+
+    <div id="contenedorCargando" style="text-align:center; margin-top: 40px; color: var(--muted);">
+        <div class="spinner" style="border-top-color: var(--purple);"></div>
+        <p style="margin-top: 10px;">Preparando tus preguntas...</p>
+    </div>
+
+    <div id="quizContenedor" style="display:none;" class="pregunta-box">
+        <div class="timer-box" id="timerDisplay">00:30</div>
+        <h3 id="textoPregunta" style="font-size: 18px; color: var(--dark); text-align: center;">...</h3>
+        <div class="opciones-grid" id="opcionesBox"></div>
+        <div class="progreso-txt">Pregunta <span id="numActual">1</span> de 3</div>
+    </div>
+
+    <div class="msg-box" id="msgBox"></div>
+    <button class="btn-main" onclick="window.location.href='home.html'" style="margin-top: 25px; background: #e2e8f0; color: #475569;">Abandonar desafío</button>
+</div>
+
+<script>
+    const usuarioString = sessionStorage.getItem('kaei_app_usuario');
+    const appNombre     = sessionStorage.getItem('kaei_app_target_app');
+    
+    // Si no hay usuario activo o no seleccionó app, lo devolvemos al inicio
+    if (!usuarioString || !appNombre) window.location.href = 'home.html';
+
+    const usuario = JSON.parse(usuarioString);
+    // IMPORTANTE: Debe coincidir exactamente con el de home.html para que no haya errores
+    const STORAGE_KEY = `kaei_vFinal_${usuario.id}`;
+
+    document.getElementById('tituloApp').textContent = `Desafío para ${appNombre}`;
+
+    let preguntas = [], indiceActual = 0, respuestasFinales = [], tiempoRestante = 30, timerId = null;
+
+    async function cargarPreguntas() {
+        try {
+            const res = await fetch(`preguntas.php?edad=${usuario.edad}`);
+            const data = await res.json();
+            if (data.ok && data.preguntas.length === 3) {
+                preguntas = data.preguntas;
+                document.getElementById('contenedorCargando').style.display = 'none';
+                document.getElementById('quizContenedor').style.display = 'block';
+                mostrarPregunta();
+            } else mostrarMsg('No se pudieron cargar las preguntas.', 'error');
+        } catch (e) { mostrarMsg('Error de conexión.', 'error'); }
+    }
+
+    function mostrarPregunta() {
+        if (indiceActual >= 3) { enviarCuestionario(); return; }
+        const p = preguntas[indiceActual];
+        document.getElementById('numActual').textContent = indiceActual + 1;
+        document.getElementById('textoPregunta').textContent = p.pregunta;
+        const opcionesBox = document.getElementById('opcionesBox');
+        opcionesBox.innerHTML = '';
+        
+        for (const [letra, texto] of Object.entries(p.opciones)) {
+            const btn = document.createElement('button');
+            btn.className = 'btn-opcion'; btn.textContent = `${letra}) ${texto}`;
+            btn.onclick = () => procesarRespuesta(p.id, letra);
+            opcionesBox.appendChild(btn);
+        }
+        iniciarReloj();
+    }
+
+    function iniciarReloj() {
+        clearInterval(timerId); tiempoRestante = 30; actualizarPantallaReloj();
+        timerId = setInterval(() => {
+            tiempoRestante--; actualizarPantallaReloj();
+            if (tiempoRestante <= 0) { clearInterval(timerId); procesarRespuesta(preguntas[indiceActual].id, 'X'); }
+        }, 1000);
+    }
+
+    function actualizarPantallaReloj() {
+        const display = document.getElementById('timerDisplay');
+        display.textContent = `00:${tiempoRestante < 10 ? '0' : ''}${tiempoRestante}`;
+        tiempoRestante <= 5 ? display.classList.add('peligro') : display.classList.remove('peligro');
+    }
+
+    function procesarRespuesta(preguntaId, respuestaDada) {
+        clearInterval(timerId);
+        respuestasFinales.push({ pregunta_id: preguntaId, respuesta: respuestaDada });
+        indiceActual++; mostrarPregunta();
+    }
+
+    async function enviarCuestionario() {
+        document.getElementById('quizContenedor').style.display = 'none';
+        document.getElementById('overlay').classList.add('show');
+        try {
+            const res = await fetch('guardar_quiz.php', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ usuario_id: usuario.id, app_nombre: appNombre, respuestas: respuestasFinales })
+            });
+            const data = await res.json();
+            document.getElementById('overlay').classList.remove('show');
+
+            if (data.ok) {
+                if (data.resultados.acceso_concedido) {
+                    
+                    let datos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+                    let tiempoMs;
+
+                    // ==========================================
+                    // REGLA DE TIEMPO (KARENCIA VS LOS DEMÁS)
+                    // ==========================================
+                    if (usuario.correo === 'karencia@11.gmail.com') {
+                        tiempoMs = 15 * 1000; // 15 segundos exactos para la presentación
+                    } else {
+                        tiempoMs = 90 * 60 * 1000; // 90 minutos (1 hora y media)
+                    }
+
+                    // Guardamos el tiempo y dejamos la fechaBloqueo en null 
+                    // para que no se borre al iniciar home.html
+                    datos[appNombre] = { 
+                        tiempoRestante: tiempoMs, 
+                        agotado: false,
+                        fechaBloqueo: null
+                    };
+                    
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(datos));
+                    
+                    alert(`✅ ¡Excelente! Obtuviste ${data.resultados.correctas} aciertos.\nTienes tiempo disponible para ${appNombre}.`);
+                } else {
+                    alert(`❌ Obtuviste ${data.resultados.correctas} acierto(s). Necesitas mínimo 2.\n¡Vuelve a intentarlo!`);
+                }
+                window.location.href = 'home.html';
+            } else mostrarMsg('❌ ' + data.msg, 'error');
+        } catch (e) { document.getElementById('overlay').classList.remove('show'); mostrarMsg('❌ Error al evaluar.', 'error'); }
+    }
+
+    function mostrarMsg(texto, tipo) {
+        const box = document.getElementById('msgBox');
+        box.textContent = texto; box.className = 'msg-box ' + tipo; box.style.display = 'block';
+    }
+
+    cargarPreguntas();
+</script>
+</body>
+</html>
